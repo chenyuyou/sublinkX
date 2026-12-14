@@ -398,7 +398,8 @@ func DecodeClash(proxys []Proxy, yamlfile string) ([]byte, error) {
 	config["proxies"] = proxies
 	// 往ProxyGroup中插入代理列表
 	// ProxiesNameList := []string{"newProxy", "ceshi"}
-	proxyGroups := config["proxy-groups"].([]interface{})
+	// proxy-groups 缺失时不要 panic
+	proxyGroups, _ := config["proxy-groups"].([]interface{})
 	for i, pg := range proxyGroups {
 		proxyGroup, ok := pg.(map[string]interface{})
 		if !ok {
@@ -411,7 +412,7 @@ func DecodeClash(proxys []Proxy, yamlfile string) ([]byte, error) {
 		// 如果为链式代理的话则不插入返回
 		// log.Print("代理类型为:", proxyGroup["type"])
 		if proxyGroup["type"] == "relay" {
-			break
+			continue // 跳过 relay 组，但不中断后续组
 		}
 		// 清除 nil 值
 		var validProxies []interface{}
@@ -420,9 +421,12 @@ func DecodeClash(proxys []Proxy, yamlfile string) ([]byte, error) {
 				validProxies = append(validProxies, p)
 			}
 		}
-		// 添加新代理
-		for _, newProxy := range ProxiesNameList {
-			validProxies = append(validProxies, newProxy)
+		// 只给「本身没有成员」的组注入节点：
+		// 服务组/策略组已有显式成员，保持原样，避免原始节点挤进 AI、YouTube 等服务组
+		if len(validProxies) == 0 {
+			for _, newProxy := range ProxiesNameList {
+				validProxies = append(validProxies, newProxy)
+			}
 		}
 		proxyGroup["proxies"] = validProxies
 		proxyGroups[i] = proxyGroup
